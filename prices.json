@@ -1,0 +1,5 @@
+{
+  "mock": [0.1, 0.4],
+  "heuristic": [0, 0],
+  "google/gemma-4-e2b": [0, 0]
+}

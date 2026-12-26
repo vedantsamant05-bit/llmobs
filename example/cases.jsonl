@@ -1,0 +1,4 @@
+{"id": "db-timeouts", "input": "Why are we seeing database timeouts?", "expect": ["pool"], "docs": ["db-pool"]}
+{"id": "disk-alerts", "input": "The disk full alerts keep firing. What is the cause?", "expect": ["rotat"], "docs": ["disk-full"]}
+{"id": "tls-errors", "input": "Clients report TLS handshake failures.", "expect": ["certificate"], "docs": ["cert"]}
+{"id": "pod-restarts", "input": "Why do pod restarts show OOMKilled?", "expect": ["memory"], "docs": ["oom"]}

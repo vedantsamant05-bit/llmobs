@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmobs</title>
+<style>
+:root { --bg:#fbfaf7; --ink:#1c1b19; --dim:#6f6b63; --line:#e4e1d9; --hover:#f3f1ea; --bad:#b3341f; --good:#2e6b47; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#151513; --ink:#e9e6de; --dim:#98948a; --line:#2e2d29; --hover:#1e1e1b; --bad:#ee7a62; --good:#7fc49b; }
+}
+* { box-sizing:border-box }
+body { margin:0 auto; max-width:1100px; padding:32px 24px 64px; background:var(--bg); color:var(--ink); font:14px/1.5 system-ui, sans-serif }
+header { display:flex; align-items:baseline; gap:24px; border-bottom:1px solid var(--ink); padding-bottom:10px }
+h1 { font-size:15px; margin:0 auto 0 0; letter-spacing:-.01em }
+nav a { color:var(--dim); text-decoration:none; margin-left:18px }
+nav a[aria-current] { color:var(--ink); border-bottom:2px solid var(--ink); padding-bottom:10px }
+dl { display:flex; flex-wrap:wrap; gap:16px 48px; margin:28px 0 }
+dt { color:var(--dim); font-size:12px }
+dd { margin:0; font:26px/1.3 ui-monospace, Consolas, monospace; letter-spacing:-.03em }
+.scroll { overflow-x:auto }
+table { width:100%; border-collapse:collapse; margin-top:8px }
+th, td { text-align:left; padding:8px 12px 8px 0; border-bottom:1px solid var(--line); white-space:nowrap }
+th { color:var(--dim); font-weight:400; font-size:12px }
+.n { text-align:right; font-family:ui-monospace, Consolas, monospace; font-size:13px }
+tr[tabindex] { cursor:pointer }
+tr[tabindex]:hover, tr[aria-expanded=true] { background:var(--hover) }
+.bad { color:var(--bad) } .good { color:var(--good) } .dim { color:var(--dim) }
+.bar { display:inline-block; height:6px; background:var(--line); margin-right:8px; vertical-align:middle }
+.detail > td { white-space:normal; padding:12px 0 20px 16px }
+h2 { font-size:12px; font-weight:400; color:var(--dim); margin:12px 0 4px }
+pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.6 ui-monospace, Consolas, monospace }
+p.empty { color:var(--dim); margin-top:32px }
+</style>
+<header>
+  <h1>llmobs</h1>
+  <nav><a href="#calls">Calls</a><a href="#runs">Runs</a></nav>
+</header>
+<main aria-live="polite"></main>
+<script>
+const main = document.querySelector('main');
+
+// Text is only ever set via textContent: model output is untrusted.
+function el(tag, props, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+const ms = v => v == null ? '–' : v < 1000 ? v.toFixed(v < 10 ? 1 : 0) + ' ms' : (v / 1000).toFixed(2) + ' s';
+const usd = v => v == null ? '–' : '$' + (v && v < 0.01 ? v.toFixed(6) : v.toFixed(2));
+const when = ts => new Date(ts * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
+
+// columns: [header, cell(row), numeric?]. detail(row) returns nodes shown under the row.
+function table(columns, rows, detail) {
+  const body = el('tbody');
+  for (const row of rows) {
+    const tr = el('tr', {}, ...columns.map(([, cell, num]) => el('td', {className: num ? 'n' : ''}, cell(row))));
+    body.append(tr);
+    let open = null;
+    const toggle = async () => {
+      if (open) { open.remove(); open = null; }
+      else {
+        const cell = el('td', {colSpan: columns.length});
+        open = el('tr', {className: 'detail'}, cell);
+        tr.after(open);
+        cell.append(...await detail(row));
+      }
+      tr.setAttribute('aria-expanded', !!open);
+    };
+    tr.tabIndex = 0;
+    tr.setAttribute('aria-expanded', false);
+    tr.onclick = toggle;
+    tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  }
+  const head = el('tr', {}, ...columns.map(([name, , num]) => el('th', {className: num ? 'n' : ''}, name)));
+  return el('div', {className: 'scroll'}, el('table', {}, el('thead', {}, head), body));
+}
+const block = (title, text) => [el('h2', {}, title), el('pre', {}, text || '–')];
+const empty = text => el('p', {className: 'empty'}, text);
+
+async function calls() {
+  const {stats, calls} = await get('/api/calls');
+  const max = Math.max(1, ...calls.map(c => c.latency_ms));
+  const stat = (k, v, cls) => el('div', {}, el('dt', {}, k), el('dd', {className: cls || ''}, v));
+  const summary = el('dl', {},
+    stat('Calls', stats.calls), stat('p50 latency', ms(stats.p50)), stat('p95 latency', ms(stats.p95)),
+    stat(stats.unpriced ? `Cost (${stats.unpriced} unpriced)` : 'Cost', usd(stats.cost)),
+    stat('Errors', stats.errors, stats.errors ? 'bad' : ''));
+  if (!calls.length) return [summary, empty('No calls logged yet.')];
+  return [summary, table([
+    ['Time', c => when(c.ts)],
+    ['Model', c => c.model],
+    ['Prompt', c => c.prompt_version || '–'],
+    ['Case', c => c.case_id || '–'],
+    ['Docs', c => JSON.parse(c.retrieval).length, true],
+    ['Tokens in / out', c => `${c.input_tokens ?? '–'} / ${c.output_tokens ?? '–'}`, true],
+    ['Cost', c => usd(c.cost_usd), true],
+    ['Latency', c => el('span', {}, el('span', {className: 'bar', style: `width:${60 * c.latency_ms / max}px`}), ms(c.latency_ms)), true],
+    ['', c => c.error ? el('span', {className: 'bad'}, 'error') : ''],
+  ], calls, c => [
+    ...(c.error ? block('Error', c.error) : []),
+    ...JSON.parse(c.messages).flatMap(m => block(m.role, m.content)),
+    ...block('Output', c.output),
+    ...JSON.parse(c.retrieval).flatMap(d => block(`Retrieved: ${d.id}${d.score == null ? '' : ' · score ' + d.score}`, d.text)),
+  ])];
+}
+
+function change(r) {
+  if (r.baseline_passed === 1 && !r.passed) return el('span', {className: 'bad'}, 'regressed');
+  if (r.baseline_passed === 0 && r.passed) return el('span', {className: 'good'}, 'fixed');
+  return el('span', {className: 'dim'}, r.baseline_passed == null ? 'new' : 'same');
+}
+
+async function runs() {
+  const list = await get('/api/runs');
+  if (!list.length) return [empty('No runs yet. Start one with: python llmobs.py run …')];
+  return [table([
+    ['Run', r => '#' + r.id],
+    ['Time', r => when(r.ts)],
+    ['Suite', r => r.suite.split('/').slice(-2).join('/')],
+    ['Model', r => r.model],
+    ['Prompt', r => r.prompt_version],
+    ['Passed', r => `${r.passed ?? 0} / ${r.total}`, true],
+    ['Recall', r => r.recall == null ? '–' : Math.round(r.recall * 100) + '%', true],
+    ['Avg latency', r => ms(r.latency_ms), true],
+    ['Cost', r => r.priced === r.total ? usd(r.cost_usd) : '–', true],
+    ['Regressions', r => r.regressions == null ? el('span', {className: 'dim'}, 'unfinished')
+      : el('span', {className: r.regressions ? 'bad' : 'dim'}, r.regressions), true],
+  ], list, async run => [
+    el('h2', {}, run.baseline_id ? `Compared with run #${run.baseline_id}` : 'No baseline'),
+    table([
+      ['Case', r => r.case_id],
+      ['Result', r => el('span', {className: r.passed ? '' : 'bad'}, r.passed ? 'pass' : 'fail')],
+      ['Change', change],
+      ['Latency', r => ms(r.latency_ms), true],
+      ['Cost', r => usd(r.cost_usd), true],
+    ], await get('/api/run?id=' + run.id), r => [
+      ...(r.reasons ? block('Why it failed', r.reasons) : []),
+      ...block('Output', r.output),
+    ]),
+  ])];
+}
+
+async function render() {
+  const view = location.hash === '#runs' ? runs : calls;
+  for (const a of document.querySelectorAll('nav a'))
+    a.toggleAttribute('aria-current', a.hash === '#' + view.name);
+  try { main.replaceChildren(...await view()); }
+  catch (e) { main.replaceChildren(empty('Could not load data: ' + e.message)); }
+}
+addEventListener('hashchange', render);
+render();
+</script>
+</html>
