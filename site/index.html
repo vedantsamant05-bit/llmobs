@@ -22,6 +22,7 @@ thead th { color:var(--dim); font-size:12px }
 tbody th, .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px }
 .bad { color:var(--bad) } .good { color:var(--good) } .dim { color:var(--dim) }
 li { margin-bottom:6px }
+figure { margin:0 0 28px } img { display:block; width:100%; height:auto; border:1px solid var(--line) } figcaption { margin-top:6px; font-size:13px; color:var(--dim) }
 </style>
 <header><strong>llmobs</strong><span><a href="https://github.com/vedantsamant05-bit/llmobs">code</a> &nbsp; <a href="https://vedant-samant.vercel.app/#work">portfolio</a></span></header>
 <main>
@@ -61,6 +62,10 @@ passed before and fails now. Python standard library, SQLite, a local model. No 
 <tr><th scope=row>16-kyc-3.4</th><td>pass</td><td>pass</td><td>pass</td></tr>
 <tr><th scope=row>17-kyc-4.1</th><td>pass</td><td>pass</td><td class="bad">regressed</td></tr>
 </tbody></table></div>
+
+<h2>The dashboard</h2>
+<figure><a href="runs.png"><img src="runs.png" width="1725" height="1725" loading="lazy" alt="Runs view: prompt v2 passes 15 of 17, with three cases fixed and case 17 regressed because the model answered no-op instead of tightens."></a><figcaption>A run compared with its baseline: what was fixed, what regressed, and why.</figcaption></figure>
+<figure><a href="calls.png"><img src="calls.png" width="1725" height="1500" loading="lazy" alt="Calls view: call count, latency and cost totals, and one logged call with its prompt, input clauses and output."></a><figcaption>Every call is logged with its prompt, output, tokens, cost and latency.</figcaption></figure>
 
 <h2>How it works</h2>
 <ol>
